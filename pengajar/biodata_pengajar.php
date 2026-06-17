@@ -510,7 +510,7 @@ if (!empty($pengajar_data['tanggal_lahir'])) {
 
     <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <img src="../img/logo.jpg" alt="Logo">
+            <img src="../img/logo1.png" alt="Logo">
             <i class="fas fa-arrow-left close-btn" id="close-btn"></i>
         </div>
         <ul class="sidebar-nav">
@@ -533,7 +533,7 @@ if (!empty($pengajar_data['tanggal_lahir'])) {
                     <i class="fas fa-bars"></i>
                 </button>
                 <div class="header-logo">
-                    <img src="../img/logo.jpg" alt="Logo">
+                    <img src="../img/logo1.png" alt="Logo">
                 </div>
                 <div class="header-title">
                     Sistem Raport<br>Taman Pendidikan Al-Qur'an

@@ -36,14 +36,19 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     }
 }
 
-// Ambil data Guru untuk Wali Kelas
+// 1. Ambil data Guru untuk Wali Kelas
 $list_guru = [];
 $result_guru = $koneksi->query("SELECT id, nama_lengkap FROM data_pengajar ORDER BY nama_lengkap ASC");
 while($row = $result_guru->fetch_assoc()) {
     $list_guru[] = $row;
 }
-// Ambil Tahun Ajaran Aktif (Opsional, jika ada tabel tahun_ajaran)
-// $koneksi->query(...)
+
+// 2. Ambil Data Tahun Ajaran (DARI DATABASE)
+$list_tahun = [];
+$result_tahun = $koneksi->query("SELECT tahun_ajaran FROM tahun_ajaran ORDER BY tahun_ajaran DESC");
+while($row = $result_tahun->fetch_assoc()) {
+    $list_tahun[] = $row['tahun_ajaran'];
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -57,7 +62,7 @@ while($row = $result_guru->fetch_assoc()) {
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
-        /* Gunakan CSS yang sama persis dengan tambah_guru.php di atas */
+        /* Gunakan CSS yang sama persis dengan tambah_guru.php */
         :root { --warna-hijau: #00a86b; --warna-hijau-muda: #e6f7f0; --warna-latar: #f4f7f6; --warna-teks: #333333; --warna-teks-abu: #555; --lebar-sidebar: 280px; }
         body, html { margin: 0; padding: 0; font-family: 'Poppins', sans-serif; background-color: var(--warna-latar); box-sizing: border-box; }
         *, *:before, *:after { box-sizing: inherit; }
@@ -89,6 +94,7 @@ while($row = $result_guru->fetch_assoc()) {
         .header-left { display: flex; align-items: center; }
         .hamburger-btn { font-size: 1.5rem; background: none; border: none; color: white; cursor: pointer; margin-right: 15px; }
         .header-logo img { width: 35px; height: 35px; border-radius: 50%; margin-right: 10px; }
+        .header-right span { font-weight: 500; font-size: 0.9rem; }
         
         .dashboard-area { padding: 25px 20px; }
         .card { background-color: white; border-radius: 15px; box-shadow: 0 6px 15px rgba(0, 0, 0, 0.07); margin-bottom: 20px; overflow: hidden; max-width: 600px; margin: 0 auto; }
@@ -108,11 +114,12 @@ while($row = $result_guru->fetch_assoc()) {
 
     <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <img src="../../img/logo.jpg" alt="Logo">
+            <img src="../../img/logo1.png" alt="Logo">
             <i class="fas fa-arrow-left close-btn" id="close-btn"></i>
         </div>
         <ul class="sidebar-nav">
             <li><a href="../dashboard_admin.php"><i class="fas fa-tachometer-alt fa-fw"></i> Dashboard</a></li>
+            
             <li class="nav-item dropdown active">
                 <a href="#" class="dropdown-toggle active"><span><i class="fas fa-database fa-fw"></i> Master Data</span> <i class="fas fa-chevron-down toggle-icon"></i></a>
                 <ul class="submenu active">
@@ -122,6 +129,19 @@ while($row = $result_guru->fetch_assoc()) {
                     <li><a href="tahun_ajaran.php">Tahun Ajaran</a></li>
                 </ul>
             </li>
+            
+            <li><a href="#"><i class="fas fa-chart-bar fa-fw"></i> Pengolahan Nilai</a></li>
+
+            <li class="nav-item dropdown">
+                <a href="#" class="dropdown-toggle"><span><i class="fas fa-file-alt fa-fw"></i> Laporan</span> <i class="fas fa-chevron-down toggle-icon"></i></a>
+                <ul class="submenu">
+                    <li><a href="../laporan/laporan_guru.php">Laporan Daftar Guru</a></li>
+                    <li><a href="#">Laporan Daftar Santri</a></li>
+                    <li><a href="#">Laporan Daftar Nilai</a></li>
+                </ul>
+            </li>
+            
+            <li><a href="#"><i class="fas fa-lock fa-fw"></i> Ganti Password</a></li>
             <li class="logout"><a href="../../logout.php"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a></li>
         </ul>
     </nav>
@@ -132,10 +152,10 @@ while($row = $result_guru->fetch_assoc()) {
         <header class="header">
             <div class="header-left">
                 <button class="hamburger-btn" id="hamburger-btn"><i class="fas fa-bars"></i></button>
-                <div class="header-logo"><img src="../../img/logo.jpg" alt="Logo"></div>
-                <div class="header-title">Sistem Raport</div>
+                <div class="header-logo"><img src="../../img/logo1.png" alt="Logo"></div>
+                <div class="header-title">Sistem Raport<br>Taman Pendidikan Al-Qur'an</div>
             </div>
-            <div class="header-right"><span>Halo, Admin</span></div>
+            <div class="header-right"><span>Administrator</span></div>
         </header>
 
         <main class="dashboard-area">
@@ -154,7 +174,16 @@ while($row = $result_guru->fetch_assoc()) {
                         
                         <div class="form-group required">
                             <label>Tahun Ajaran</label>
-                            <input type="text" name="tahun_ajaran" required placeholder="Contoh: 2025/2026">
+                            <select name="tahun_ajaran" required>
+                                <option value="">-- Pilih Tahun Ajaran --</option>
+                                <?php if (empty($list_tahun)): ?>
+                                    <option value="" disabled>Belum ada data Tahun Ajaran. Harap tambahkan di menu Tahun Ajaran.</option>
+                                <?php else: ?>
+                                    <?php foreach($list_tahun as $th): ?>
+                                        <option value="<?php echo $th; ?>"><?php echo $th; ?></option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </select>
                         </div>
 
                         <div class="form-group">
@@ -185,6 +214,16 @@ while($row = $result_guru->fetch_assoc()) {
         hamburgerBtn.addEventListener('click', openSidebar);
         closeBtn.addEventListener('click', closeSidebar);
         overlay.addEventListener('click', closeSidebar);
+        
+        // Toggle Dropdown Sidebar
+        document.querySelectorAll('.dropdown-toggle').forEach(function(toggle) {
+            toggle.addEventListener('click', function(e) {
+                e.preventDefault();
+                let submenu = this.nextElementSibling;
+                this.classList.toggle('active');
+                submenu.classList.toggle('active');
+            });
+        });
         
         // Pop-up Sukses/Gagal
         document.addEventListener('DOMContentLoaded', function() {

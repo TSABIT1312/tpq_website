@@ -1,32 +1,20 @@
 <?php
 session_start();
-require '../koneksi.php';
+require '../koneksi.php'; // Path naik 1 level
 
 // --- 1. KEAMANAN: Cek apakah sudah login dan rolenya admin ---
 if (!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
-    // Jika bukan admin, lempar kembali ke halaman login
     header("Location: ../login.php");
     exit();
 }
 
-// --- 2. AMBIL DATA DINAMIS UNTUK KARTU-KARTU ---
 $user_id_login = $_SESSION['user_id'];
-$email_admin = $_SESSION['email']; // Mengambil email admin dari session
+$nama_admin = "Administrator"; 
 
-// Card: Jumlah Santri
-$result_santri = $koneksi->query("SELECT COUNT(id) AS total FROM data_santri");
-$jumlah_santri = $result_santri->fetch_assoc()['total'];
-
-// Card: Jumlah Guru (Pengajar)
-$result_guru = $koneksi->query("SELECT COUNT(id) AS total FROM data_pengajar");
-$jumlah_guru = $result_guru->fetch_assoc()['total'];
-
-// Card: Jumlah Kelas
-$result_kelas = $koneksi->query("SELECT COUNT(id) AS total FROM kelas");
-$jumlah_kelas = $result_kelas->fetch_assoc()['total'];
-
-// Card: Tahun Ajaran (Kita hardcode sesuai gambar, karena di DB tidak ada status 'aktif')
-$tahun_ajaran_aktif = '2025/2026'; 
+// --- 2. HITUNG STATISTIK (DATA REAL-TIME) ---
+$total_santri = $koneksi->query("SELECT COUNT(*) as total FROM data_santri")->fetch_assoc()['total'];
+$total_guru   = $koneksi->query("SELECT COUNT(*) as total FROM data_pengajar")->fetch_assoc()['total'];
+$total_kelas  = $koneksi->query("SELECT COUNT(*) as total FROM kelas")->fetch_assoc()['total'];
 
 $koneksi->close();
 ?>
@@ -39,8 +27,11 @@ $koneksi->close();
     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
     <style>
+        /* === CSS TEMPLATE UTAMA (SAMA DENGAN TEMPLATE LAIN) === */
         :root {
             --warna-hijau: #00a86b;
             --warna-hijau-muda: #e6f7f0;
@@ -62,11 +53,28 @@ $koneksi->close();
         }
 
         /* --- Sidebar & Overlay --- */
-        .sidebar { position: fixed; top: 0; left: 0; height: 100%; width: var(--lebar-sidebar); background-color: var(--warna-hijau); color: white; z-index: 1000; transform: translateX(-100%); transition: transform 0.3s ease-out; display: flex; flex-direction: column; }
-        .sidebar.active { transform: translateX(0); }
+        .sidebar { 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            height: 100%; 
+            width: var(--lebar-sidebar); 
+            background-color: var(--warna-hijau); 
+            color: white; 
+            z-index: 1000; 
+            transform: translateX(-100%); 
+            transition: transform 0.3s ease-out; 
+            display: flex; 
+            flex-direction: column; 
+            box-shadow: 4px 0 15px rgba(0,0,0,0.1);
+        }
+        .sidebar.active { 
+            transform: translateX(0); 
+        }
         .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 25px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
         .sidebar-header img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
         .sidebar-header .close-btn { font-size: 1.5rem; cursor: pointer; }
+        
         .sidebar-nav { list-style: none; padding: 20px 0; margin: 0; flex-grow: 1; overflow-y: auto; }
         .sidebar-nav li a { display: flex; align-items: center; padding: 15px 25px; color: white; text-decoration: none; font-size: 1rem; font-weight: 500; transition: background-color 0.2s; }
         .sidebar-nav li a:hover { background-color: rgba(255, 255, 255, 0.1); }
@@ -74,28 +82,14 @@ $koneksi->close();
         .sidebar-nav li.active > a i { color: var(--warna-hijau); }
         .sidebar-nav li a i.fa-fw { width: 30px; font-size: 1.2rem; margin-right: 15px; }
         .sidebar-nav li.logout { margin-top: auto; border-top: 1px solid rgba(255, 255, 255, 0.1); }
-        
-        /* --- Style untuk Dropdown Sidebar --- */
+
+        /* Dropdown Sidebar */
         .sidebar-nav li.dropdown { position: relative; }
         .sidebar-nav .dropdown-toggle { display: flex; justify-content: space-between; align-items: center; }
         .sidebar-nav .dropdown-toggle .toggle-icon { font-size: 0.8rem; transition: transform 0.3s ease; }
-        .sidebar-nav .submenu {
-            list-style: none;
-            padding-left: 0;
-            margin: 0;
-            background-color: rgba(0, 0, 0, 0.15);
-            max-height: 0; /* Sembunyi by default */
-            overflow: hidden;
-            transition: max-height 0.3s ease-out;
-        }
-        .sidebar-nav .submenu li a {
-            padding-left: 65px; /* Inden untuk submenu */
-            font-size: 0.9rem;
-            font-weight: 400;
-        }
-        .sidebar-nav .submenu li a:hover { background-color: rgba(255, 255, 255, 0.05); }
-        /* Kelas 'active' ditambahkan oleh JS */
-        .sidebar-nav .submenu.active { max-height: 500px; /* Nilai besar agar bisa expand */ }
+        .sidebar-nav .submenu { list-style: none; padding-left: 0; margin: 0; background-color: rgba(0, 0, 0, 0.15); display: none; /* Hidden by default */ }
+        .sidebar-nav .submenu.active { display: block; }
+        .sidebar-nav .submenu li a { padding-left: 65px; font-size: 0.9rem; font-weight: 400; }
         .sidebar-nav .dropdown-toggle.active .toggle-icon { transform: rotate(180deg); }
 
         .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 999; opacity: 0; visibility: hidden; transition: opacity 0.3s ease-out, visibility 0s 0.3s linear; }
@@ -103,7 +97,7 @@ $koneksi->close();
 
         /* --- Header --- */
         .main-content { width: 100%; min-height: 100vh; }
-        .header { display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; background-color: var(--warna-hijau); color: white; }
+        .header { display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; background-color: var(--warna-hijau); color: white; position: sticky; top: 0; z-index: 100; }
         .header-left { display: flex; align-items: center; }
         .hamburger-btn { font-size: 1.5rem; background: none; border: none; color: white; cursor: pointer; margin-right: 15px; }
         .header-logo img { width: 35px; height: 35px; border-radius: 50%; object-fit: cover; margin-right: 10px; }
@@ -113,53 +107,65 @@ $koneksi->close();
         .user-profile span { font-size: 0.8rem; font-weight: 500; }
         .user-profile .icon-wrapper { background-color: white; color: var(--warna-hijau); border-radius: 50%; width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; margin-left: 10px; font-size: 1.1rem; }
 
-        /* --- Area Dashboard --- */
+        /* --- Dashboard Content --- */
         .dashboard-area { padding: 25px 20px; }
         .dashboard-area h1 { color: var(--warna-teks); font-size: 1.8rem; margin-top: 0; margin-bottom: 20px; }
+        
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
 
         .card {
             background-color: white;
             padding: 20px;
             border-radius: 15px;
             box-shadow: 0 6px 15px rgba(0, 0, 0, 0.07);
+            transition: transform 0.3s;
         }
+        .card:hover { transform: translateY(-5px); }
 
-        /* Kartu Welcome (Penuh) */
+        /* Kartu Welcome */
         .card-welcome {
+            grid-column: 1 / -1; 
             background-color: var(--warna-hijau-muda);
             color: var(--warna-hijau);
             font-weight: 500;
-            margin-bottom: 20px;
         }
         .card-welcome h2 { margin: 0 0 5px 0; font-size: 1.2rem; }
         .card-welcome p { margin: 0; font-size: 0.9rem; line-height: 1.5; }
-        
-        /* Grid 2x2 untuk Kartu Statistik */
-        .dashboard-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr; /* Selalu 2 kolom */
-            gap: 20px;
-        }
-        
-        .card-small {
-            text-align: center;
-            padding: 25px 15px;
-        }
-        .card-small h3 {
-            margin: 0 0 12px 0;
-            font-size: 1rem;
-            font-weight: 600;
-            color: var(--warna-hijau);
+
+        /* Kartu Statistik */
+        .card-stat {
             display: flex;
             align-items: center;
-            justify-content: center;
-            gap: 8px; /* Jarak ikon & teks */
+            justify-content: space-between;
         }
-        .card-small p {
-            margin: 0;
-            font-size: 2.2rem; /* Font angka lebih besar */
-            font-weight: 700;
+        .card-stat .info h3 {
+            font-size: 1rem;
             color: var(--warna-teks-abu);
+            margin: 0 0 5px 0;
+            font-weight: 500;
+        }
+        .card-stat .info p {
+            font-size: 2.5rem;
+            color: var(--warna-teks);
+            margin: 0;
+            font-weight: 700;
+        }
+        .card-stat .icon {
+            font-size: 3rem;
+            color: var(--warna-hijau);
+            opacity: 0.3;
+        }
+
+        /* Header Responsif di HP Kecil */
+        @media (max-width: 480px) {
+            .header { padding: 12px 15px; }
+            .header-logo img { width: 30px; height: 30px; }
+            .header-title { font-size: 0.8rem; }
+            .user-profile .user-info { display: none; }
         }
     </style>
 </head>
@@ -172,7 +178,7 @@ $koneksi->close();
         </div>
         <ul class="sidebar-nav">
             <li class="active">
-                <a href="#"><i class="fas fa-tachometer-alt fa-fw"></i> Dashboard</a>
+                <a href="dashboard_admin.php"><i class="fas fa-tachometer-alt fa-fw"></i> Dashboard</a>
             </li>
             
             <li class="nav-item dropdown">
@@ -185,6 +191,7 @@ $koneksi->close();
                     <li><a href="data_master/data_pengajar.php">Guru</a></li>
                     <li><a href="data_master/data_kelas.php">Kelas</a></li>
                     <li><a href="data_master/tahun_ajaran.php">Tahun Ajaran</a></li>
+                    <li><a href="data_master/jadwal_pelajaran.php">Jadwal Pelajaran</a></li>
                 </ul>
             </li>
             
@@ -199,16 +206,16 @@ $koneksi->close();
                 </a>
                 <ul class="submenu">
                     <li><a href="laporan/laporan_guru.php">Laporan Daftar Guru</a></li>
-                    <li><a href="#">Laporan Daftar Santri</a></li>
-                    <li><a href="#">Laporan Daftar Nilai</a></li>
+                    <li><a href="laporan/laporan_santri.php">Laporan Daftar Santri</a></li>
+                    <li><a href="laporan/laporan_nilai.php">Laporan Daftar Nilai</a></li>
                 </ul>
             </li>
             
             <li>
-                <a href="#"><i class="fas fa-lock fa-fw"></i> Ganti Password</a>
+                <a href="ganti_pw.php"><i class="fas fa-lock fa-fw"></i> Ganti Password</a>
             </li>
             <li class="logout">
-                <a href="../logout.php"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a>
+                <a href="../logout.php" id="btn-logout"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a>
             </li>
         </ul>
     </nav>
@@ -216,7 +223,6 @@ $koneksi->close();
     <div class="overlay" id="overlay"></div>
 
     <div class="main-content">
-
         <header class="header">
             <div class="header-left">
                 <button class="hamburger-btn" id="hamburger-btn">
@@ -232,82 +238,103 @@ $koneksi->close();
             <div class="header-right">
                 <a href="#" class="user-profile">
                     <div class="user-info">
-                        <span><?php echo htmlspecialchars($email_admin); ?></span>
+                        <span><?php echo htmlspecialchars($nama_admin); ?></span>
                     </div>
                     <div class="icon-wrapper">
-                        <i class="fas fa-user-shield"></i> </div>
+                        <i class="fas fa-user-shield"></i>
+                    </div>
                 </a>
             </div>
         </header>
 
         <main class="dashboard-area">
-            <h1>Dashboard</h1>
-
-            <div class="card card-welcome">
-                <h2>Selamat Datang</h2>
-                <p>Selamat datang <?php echo htmlspecialchars($email_admin); ?> di Sistem Raport Taman Pendidikan Al-Qur'an Daarul Hikmah</p>
-            </div>
+            <h1>Dashboard Admin</h1>
 
             <div class="dashboard-grid">
-
-                <div class="card card-small">
-                    <h3><i class="fas fa-calendar-alt"></i> Tahun Ajaran</h3>
-                    <p><?php echo htmlspecialchars($tahun_ajaran_aktif); ?></p>
+                <div class="card card-welcome">
+                    <h2>Selamat Datang, Admin!</h2>
+                    <p>Anda login sebagai Administrator di Sistem Raport Taman Pendidikan Al-Qur'an.</p>
                 </div>
 
-                <div class="card card-small">
-                    <h3><i class="fas fa-school"></i> Kelas</h3>
-                    <p><?php echo htmlspecialchars($jumlah_kelas); ?></p>
-                </div>
-                
-                <div class="card card-small">
-                    <h3><i class="fas fa-user-graduate"></i> Santri</h3>
-                    <p><?php echo htmlspecialchars($jumlah_santri); ?></p>
-                </div>
-
-                <div class="card card-small">
-                    <h3><i class="fas fa-user-tie"></i> Guru</h3>
-                    <p><?php echo htmlspecialchars($jumlah_guru); ?></p>
+                <div class="card card-stat">
+                    <div class="info">
+                        <h3>Jumlah Santri</h3>
+                        <p><?php echo $total_santri; ?></p>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-users"></i>
+                    </div>
                 </div>
 
+                <div class="card card-stat">
+                    <div class="info">
+                        <h3>Jumlah Guru</h3>
+                        <p><?php echo $total_guru; ?></p>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-chalkboard-teacher"></i>
+                    </div>
+                </div>
+
+                <div class="card card-stat">
+                    <div class="info">
+                        <h3>Jumlah Kelas</h3>
+                        <p><?php echo $total_kelas; ?></p>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-school"></i>
+                    </div>
+                </div>
             </div>
         </main>
     </div>
 
     <script>
-        // --- JavaScript untuk Buka/Tutup Sidebar ---
+        // 1. Script Sidebar
         const hamburgerBtn = document.getElementById('hamburger-btn');
         const closeBtn = document.getElementById('close-btn');
         const sidebar = document.getElementById('sidebar');
         const overlay = document.getElementById('overlay');
-
-        function openSidebar() {
-            sidebar.classList.add('active');
-            overlay.classList.add('active');
-        }
-        function closeSidebar() {
-            sidebar.classList.remove('active');
-            overlay.classList.remove('active');
-        }
+        function openSidebar() { sidebar.classList.add('active'); overlay.classList.add('active'); }
+        function closeSidebar() { sidebar.classList.remove('active'); overlay.classList.remove('active'); }
         hamburgerBtn.addEventListener('click', openSidebar);
         closeBtn.addEventListener('click', closeSidebar);
         overlay.addEventListener('click', closeSidebar);
 
-        // --- JavaScript untuk Sidebar Dropdowns ---
+        // 2. Script Dropdown Sidebar
         document.querySelectorAll('.dropdown-toggle').forEach(function(toggle) {
             toggle.addEventListener('click', function(e) {
-                e.preventDefault(); // Mencegah link berpindah halaman
-                
-                // Ambil submenu yg berhubungan
+                e.preventDefault();
                 let submenu = this.nextElementSibling;
+                let icon = this.querySelector('.toggle-icon');
                 
-                // Toggle kelas 'active' pada tombol
+                // Toggle class active
                 this.classList.toggle('active');
-                
-                // Toggle kelas 'active' pada submenu
                 submenu.classList.toggle('active');
             });
         });
+        
+        // 3. Script Pop-up Logout
+        const btnLogout = document.getElementById('btn-logout');
+        if(btnLogout) {
+            btnLogout.addEventListener('click', function(e) {
+                e.preventDefault(); 
+                Swal.fire({
+                    title: 'Apakah Anda yakin?',
+                    text: "Anda akan keluar dari sesi ini.",
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#00a86b',
+                    cancelButtonColor: '#d33',
+                    confirmButtonText: 'Ya, keluar!',
+                    cancelButtonText: 'Tidak'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        window.location.href = btnLogout.href; 
+                    }
+                });
+            });
+        }
     </script>
 
 </body>

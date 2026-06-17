@@ -30,10 +30,10 @@ $stmt_profil->close();
 // Query 1: Ambil SEMUA tahun ajaran unik yang dimiliki santri ini (untuk dropdown)
 $list_tahun_ajaran = [];
 $stmt_tahun = $koneksi->prepare("SELECT DISTINCT n.tahun_ajaran 
-                                FROM nilai_raport n 
-                                JOIN data_santri s ON n.id_santri = s.id 
-                                WHERE s.user_id = ? 
-                                ORDER BY n.tahun_ajaran DESC");
+                                 FROM nilai_raport n 
+                                 JOIN data_santri s ON n.id_santri = s.id 
+                                 WHERE s.user_id = ? 
+                                 ORDER BY n.tahun_ajaran DESC");
 $stmt_tahun->bind_param("i", $user_id_login);
 $stmt_tahun->execute();
 $result_tahun = $stmt_tahun->get_result();
@@ -69,9 +69,9 @@ if ($selected_tahun) {
 
     // Query 3: Ambil rata-rata
     $sql_avg = "SELECT AVG(CAST(nilai AS DECIMAL(5,2))) AS rata_rata
-                FROM nilai_raport n
-                JOIN data_santri s ON n.id_santri = s.id
-                WHERE s.user_id = ? AND n.tahun_ajaran = ?";
+                 FROM nilai_raport n
+                 JOIN data_santri s ON n.id_santri = s.id
+                 WHERE s.user_id = ? AND n.tahun_ajaran = ?";
     $stmt_avg = $koneksi->prepare($sql_avg);
     $stmt_avg->bind_param("is", $user_id_login, $selected_tahun);
     $stmt_avg->execute();
@@ -203,11 +203,22 @@ $koneksi->close();
             color: var(--warna-teks);
             font-weight: 600;
         }
-        .data-table td:last-child {
+        .data-table td:nth-child(4) { /* Kolom Nilai */
             font-weight: 700;
             color: var(--warna-hijau);
             font-size: 1rem;
             text-align: center;
+        }
+        .data-table td:last-child { /* Kolom Catatan */
+            text-align: center;
+        }
+        .catatan-baik {
+            color: var(--warna-hijau);
+            font-weight: 600;
+        }
+        .catatan-kurang {
+            color: #d9534f; /* Warna merah */
+            font-weight: 600;
         }
         
         .data-table tfoot tr {
@@ -221,9 +232,12 @@ $koneksi->close();
         .data-table tfoot td:first-child {
             text-align: right;
         }
-        .data-table tfoot td:last-child {
+        .data-table tfoot td:nth-child(2) { /* Rata-rata Nilai */
             color: var(--warna-hijau);
             font-size: 1.1rem;
+            text-align: center;
+        }
+         .data-table tfoot td:last-child { /* Rata-rata Catatan (Kosong) */
             text-align: center;
         }
         .no-data {
@@ -329,13 +343,12 @@ $koneksi->close();
                                 <th>Mapel</th>
                                 <th>Kelas</th>
                                 <th>Nilai</th>
-                            </tr>
+                                <th>Catatan</th> </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($data_nilai)): ?>
                                 <tr>
-                                    <td colspan="4" class="no-data">
-                                        <?php if(empty($list_tahun_ajaran)): ?>
+                                    <td colspan="5" class="no-data"> <?php if(empty($list_tahun_ajaran)): ?>
                                             Belum ada data nilai yang dimasukkan.
                                         <?php else: ?>
                                             Tidak ada data untuk tahun ajaran ini.
@@ -344,12 +357,25 @@ $koneksi->close();
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($data_nilai as $nilai): ?>
+                                    <?php 
+                                        // Logika sederhana untuk Catatan (bisa disesuaikan)
+                                        $catatan_nilai = (int) $nilai['nilai'];
+                                        if ($catatan_nilai >= 75) {
+                                            $catatan_teks = "Baik";
+                                            $catatan_class = "catatan-baik";
+                                        } else {
+                                            $catatan_teks = "Perlu Peningkatan";
+                                            $catatan_class = "catatan-kurang";
+                                        }
+                                    ?>
                                     <tr>
                                         <td><?php echo htmlspecialchars($nilai['materi_id']); ?></td>
                                         <td><?php echo htmlspecialchars($nilai['nama_materi']); ?></td>
                                         <td><?php echo htmlspecialchars($nilai['nama_kelas'] ?? '-'); ?></td>
                                         <td><?php echo htmlspecialchars($nilai['nilai']); ?></td>
-                                    </tr>
+                                        <td class="<?php echo $catatan_class; ?>">
+                                            <?php echo $catatan_teks; ?>
+                                        </td> </tr>
                                 <?php endforeach; ?>
                             <?php endif; ?>
                         </tbody>
@@ -357,8 +383,8 @@ $koneksi->close();
                         <tfoot>
                             <tr>
                                 <td colspan="3"><strong>Rata-rata</strong></td>
-                                <td><strong><?php echo number_format($rata_rata, 2); ?></strong></td>
-                            </tr>
+                                <td colspan="1"><strong><?php echo number_format($rata_rata, 2); ?></strong></td>
+                                <td></td> </tr>
                         </tfoot>
                         <?php endif; ?>
                     </table>
@@ -380,11 +406,7 @@ $koneksi->close();
         closeBtn.addEventListener('click', closeSidebar);
         overlay.addEventListener('click', closeSidebar);
         
-        // --- 2. JS Pop-up Selamat Datang (Sama seperti dashboard) ---
-        document.addEventListener('DOMContentLoaded', function() {
-            const namaSantri = "<?php echo htmlspecialchars($nama_santri, ENT_QUOTES); ?>";
-            
-        });
+        // --- 2. JS Pop-up Selamat Datang (Dihapus dari sini karena tidak relevan) ---
         
         // --- 3. JS Pop-up Konfirmasi Logout ---
         const btnLogout = document.getElementById('btn-logout');

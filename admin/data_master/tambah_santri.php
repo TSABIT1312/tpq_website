@@ -207,7 +207,7 @@ $koneksi->close();
 
     <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <img src="../../img/logo.jpg" alt="Logo">
+            <img src="../../img/logo1.png" alt="Logo">
             <i class="fas fa-arrow-left close-btn" id="close-btn"></i>
         </div>
         <ul class="sidebar-nav">
@@ -220,21 +220,22 @@ $koneksi->close();
                     <li><a href="data_pengajar.php">Guru</a></li>
                     <li><a href="data_kelas.php">Kelas</a></li>
                     <li><a href="tahun_ajaran.php">Tahun Ajaran</a></li>
+                    <li><a href="data_master/jadwal_pelajaran.php">Jadwal Pelajaran</a></li>
                 </ul>
             </li>
             
-            <li><a href="#"><i class="fas fa-chart-bar fa-fw"></i> Pengolahan Nilai</a></li>
+            <li><a href="../pengolahan_nilai.php"><i class="fas fa-chart-bar fa-fw"></i> Pengolahan Nilai</a></li>
 
             <li class="nav-item dropdown">
                 <a href="#" class="dropdown-toggle"><span><i class="fas fa-file-alt fa-fw"></i> Laporan</span> <i class="fas fa-chevron-down toggle-icon"></i></a>
                 <ul class="submenu">
                     <li><a href="../laporan/laporan_guru.php">Laporan Daftar Guru</a></li>
-                    <li><a href="#">Laporan Daftar Santri</a></li>
-                    <li><a href="#">Laporan Daftar Nilai</a></li>
+                    <li><a href="../laporan/laporan_santri.php">Laporan Daftar Santri</a></li>
+                    <li><a href="../laporan/laporan_nilai.php">Laporan Daftar Nilai</a></li>
                 </ul>
             </li>
             
-            <li><a href="#"><i class="fas fa-lock fa-fw"></i> Ganti Password</a></li>
+            <li><a href="../ganti_pw.php"><i class="fas fa-lock fa-fw"></i> Ganti Password</a></li>
             <li class="logout"><a href="../../logout.php"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a></li>
         </ul>
     </nav>
@@ -247,8 +248,8 @@ $koneksi->close();
                 <button class="hamburger-btn" id="hamburger-btn">
                     <i class="fas fa-bars"></i>
                 </button>
-                <div class="header-logo"><img src="../../img/logo.jpg" alt="Logo"></div>
-                <div class="header-title">Sistem Raport Taman pendidikan Al-Qur'an</div>
+                <div class="header-logo"><img src="../../img/logo1.png" alt="Logo"></div>
+                <div class="header-title">Sistem Raport<br>Taman Pendidikan Al-Qur'an</div>
             </div>
             <div class="header-right">
                 <span>Halo, Admin</span>

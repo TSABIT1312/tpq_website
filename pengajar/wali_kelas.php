@@ -384,7 +384,7 @@ $koneksi->close();
                 
                 <div class="card card-error">
                     <i class="fas fa-exclamation-triangle"></i>
-                    <h2>Akses Ditolak</h2>
+                    <h2>Anda bukan wali kelas </h2>
                     <p>Halaman ini hanya untuk Wali Kelas. Saat ini Anda tidak terdaftar sebagai Wali Kelas.</p>
                 </div>
 

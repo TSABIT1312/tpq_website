@@ -132,6 +132,7 @@ $koneksi->close();
                     <li><a href="data_pengajar.php">Guru</a></li>
                     <li class="active-sub"><a href="data_kelas.php">Kelas</a></li>
                     <li><a href="tahun_ajar.php">Tahun Ajaran</a></li>
+                    <li><a href="jadwal_pelajaran.php">Jadwal Pelajaran</a></li>
                 </ul>
             </li>
             
@@ -146,13 +147,14 @@ $koneksi->close();
                 </a>
                 <ul class="submenu">
                     <li><a href="../laporan/laporan_guru.php">Laporan Daftar Guru</a></li>
-                    <li><a href="../laporan/">Laporan Daftar Santri</a></li>
-                    <li><a href="../laporan/">Laporan Daftar Nilai</a></li>
+                    <li><a href="../laporan/laporan_santri.php">Laporan Daftar Santri</a></li>
+                    <li><a href="../laporan/laporan_nilai.php">Laporan Daftar Nilai</a></li>
+                    
                 </ul>
             </li>
             
             <li>
-                <a href="#"><i class="fas fa-lock fa-fw"></i> Ganti Password</a>
+                <a href="../ganti_pw.php"><i class="fas fa-lock fa-fw"></i> Ganti Password</a>
             </li>
             <li class="logout">
                 <a href="../../logout.php"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a>
@@ -229,7 +231,7 @@ $koneksi->close();
                                     <td><?php echo htmlspecialchars($kelas['jumlah_santri']); ?></td>
                                     <td>
                                         <a href="../data_master/crud/edit_kelas.php?id=<?php echo $kelas['id']; ?>" class="btn-aksi btn-edit"><i class="fas fa-pencil-alt"></i> Edit</a>
-                                        <a href="hapus_kelas.php?id=<?php echo $kelas['id']; ?>" class="btn-aksi btn-hapus" onclick="return confirm('Apakah Anda yakin ingin menghapus kelas ini?');"><i class="fas fa-trash-alt"></i> Hapus</a>
+                                        <a href="../data_master/crud/delete_kelas.php?id=<?php echo $kelas['id']; ?>" class="btn-aksi btn-hapus" onclick="return confirm('Apakah Anda yakin ingin menghapus kelas ini?');"><i class="fas fa-trash-alt"></i> Hapus</a>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>

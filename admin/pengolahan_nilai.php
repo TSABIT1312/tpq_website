@@ -204,6 +204,7 @@ $koneksi->close();
                     <li><a href="data_master/data_pengajar.php">Guru</a></li>
                     <li><a href="data_master/data_kelas.php">Kelas</a></li>
                     <li><a href="data_master/tahun_ajaran.php">Tahun Ajaran</a></li>
+                    <li><a href="data_master/jadwal_pelajaran.php">Jadwal Pelajaran</a></li>
                 </ul>
             </li>
             
@@ -216,12 +217,12 @@ $koneksi->close();
                 </a>
                 <ul class="submenu">
                     <li><a href="laporan/laporan_guru.php">Laporan Daftar Guru</a></li>
-                    <li><a href="#">Laporan Daftar Santri</a></li>
-                    <li><a href="#">Laporan Daftar Nilai</a></li>
+                    <li><a href="laporan/laporan_santri.php">Laporan Daftar Santri</a></li>
+                    <li><a href="laporan/laporan_nilai.php">Laporan Daftar Nilai</a></li>
                 </ul>
             </li>
             
-            <li><a href="#"><i class="fas fa-lock fa-fw"></i> Ganti Password</a></li>
+            <li><a href="ganti_pw.php"><i class="fas fa-lock fa-fw"></i> Ganti Password</a></li>
             <li class="logout"><a href="../logout.php" id="btn-logout"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a></li>
         </ul>
     </nav>
@@ -233,7 +234,7 @@ $koneksi->close();
             <div class="header-left">
                 <button class="hamburger-btn" id="hamburger-btn"><i class="fas fa-bars"></i></button>
                 <div class="header-logo"><img src="../img/logo1.png" alt="Logo"></div>
-                <div class="header-title">Sistem Raport TPQ</div>
+                <div class="header-title">Sistem Raport<br>Taman Pendidikan Al-Qur'an</div>
             </div>
             <div class="header-right">
                 <a href="#" class="user-profile">

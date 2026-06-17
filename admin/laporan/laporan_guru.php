@@ -219,11 +219,12 @@ $koneksi->close();
                     <li><a href="../data_master/data_pengajar.php">Guru</a></li>
                     <li><a href="../data_master/data_kelas.php">Kelas</a></li>
                     <li><a href="#">Tahun Ajaran</a></li>
+                    <li><a href="../data_master/jadwal_pelajaran.php">Jadwal Pelajaran</a></li>
                 </ul>
             </li>
             
             <li>
-                <a href="#"><i class="fas fa-chart-bar fa-fw"></i> Pengolahan Nilai</a>
+                <a href="../pengolahan_nilai.php"><i class="fas fa-chart-bar fa-fw"></i> Pengolahan Nilai</a>
             </li>
 
             <li class="nav-item dropdown active">
@@ -233,13 +234,13 @@ $koneksi->close();
                 </a>
                 <ul class="submenu active">
                     <li class="active-sub"><a href="laporan_guru.php">Laporan Daftar Guru</a></li>
-                    <li><a href="#">Laporan Daftar Santri</a></li>
-                    <li><a href="#">Laporan Daftar Nilai</a></li>
+                    <li><a href="laporan_santri.php">Laporan Daftar Santri</a></li>
+                    <li><a href="laporan_nilai.php">Laporan Daftar Nilai</a></li>
                 </ul>
             </li>
             
             <li>
-                <a href="#"><i class="fas fa-lock fa-fw"></i> Ganti Password</a>
+                <a href="../ganti_pw.php"><i class="fas fa-lock fa-fw"></i> Ganti Password</a>
             </li>
             <li class="logout">
                 <a href="../../logout.php"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a>
@@ -293,7 +294,7 @@ $koneksi->close();
                                 <th>Nama Lengkap</th>
                                 <th>Email</th>
                                 <th>No. Telepon</th>
-                                <th>Kelas Diampu</th>
+                                <th>Wali kelas</th>
                                 <th>Alamat</th>
                             </tr>
                         </thead>

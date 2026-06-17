@@ -123,12 +123,15 @@ $koneksi->close();
         .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 999; opacity: 0; visibility: hidden; transition: opacity 0.3s ease-out, visibility 0s 0.3s linear; }
         .overlay.active { opacity: 1; visibility: visible; transition: opacity 0.3s ease-out; }
 
+        /* Header & Main */
         .main-content { width: 100%; min-height: 100vh; }
-        .header { display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; background-color: var(--warna-hijau); color: white; }
+        .header { display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; background-color: var(--warna-hijau); color: white; position: sticky; top: 0; z-index: 100; }
         .header-left { display: flex; align-items: center; }
         .hamburger-btn { font-size: 1.5rem; background: none; border: none; color: white; cursor: pointer; margin-right: 15px; }
         .header-logo img { width: 35px; height: 35px; border-radius: 50%; margin-right: 10px; }
-        .header-right span { font-weight: 500; font-size: 0.9rem; }
+        .header-right { display: flex; align-items: center; gap: 10px; }
+        .user-profile { color: white; text-decoration: none; display: flex; align-items: center; }
+        .user-profile .icon-wrapper { background-color: white; color: var(--warna-hijau); border-radius: 50%; width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; margin-left: 10px; }
 
         /* Content */
         .dashboard-area { padding: 25px 20px; }
@@ -171,7 +174,7 @@ $koneksi->close();
 
     <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <img src="../../img/logo.jpg" alt="Logo">
+            <img src="../../img/logo1.png" alt="Logo">
             <i class="fas fa-arrow-left close-btn" id="close-btn"></i>
         </div>
         <ul class="sidebar-nav">
@@ -184,6 +187,7 @@ $koneksi->close();
                     <li><a href="data_pengajar.php">Guru</a></li>
                     <li><a href="data_kelas.php">Kelas</a></li>
                     <li class="active-sub"><a href="tahun_ajar.php">Tahun Ajaran</a></li>
+                    <li><a href="jadwal_pelajaran.php">Jadwal Pelajaran</a></li>
                 </ul>
             </li>
             
@@ -193,12 +197,12 @@ $koneksi->close();
                 <a href="#" class="dropdown-toggle"><span><i class="fas fa-file-alt fa-fw"></i> Laporan</span> <i class="fas fa-chevron-down toggle-icon"></i></a>
                 <ul class="submenu">
                     <li><a href="../laporan/laporan_guru.php">Laporan Daftar Guru</a></li>
-                    <li><a href="#">Laporan Daftar Santri</a></li>
-                    <li><a href="#">Laporan Daftar Nilai</a></li>
+                    <li><a href="../laporan/laporan_santri.php">Laporan Daftar Santri</a></li>
+                    <li><a href="../laporan/laporan_nilai.php">Laporan Daftar Nilai</a></li>
                 </ul>
             </li>
             
-            <li><a href="#"><i class="fas fa-lock fa-fw"></i> Ganti Password</a></li>
+            <li><a href="../ganti_pw.php"><i class="fas fa-lock fa-fw"></i> Ganti Password</a></li>
             <li class="logout"><a href="../../logout.php"><i class="fas fa-sign-out-alt fa-fw"></i> Logout</a></li>
         </ul>
     </nav>
@@ -209,10 +213,15 @@ $koneksi->close();
         <header class="header">
             <div class="header-left">
                 <button class="hamburger-btn" id="hamburger-btn"><i class="fas fa-bars"></i></button>
-                <div class="header-logo"><img src="../../img/logo.jpg" alt="Logo"></div>
-                <div class="header-title">Sistem Raport TPQ</div>
+                <div class="header-logo"><img src="../../img/logo1.png" alt="Logo"></div>
+                <div class="header-title">Sistem Raport<br>Taman Pendidikan Al-Qur'an</div>
             </div>
-            <div class="header-right"><span>Halo, Admin</span></div>
+            <div class="header-right">
+                <a href="#" class="user-profile">
+                    <div class="user-info"><span>Halo, Admin</span></div>
+                    <div class="icon-wrapper"><i class="fas fa-user-shield"></i></div>
+                </a>
+            </div>
         </header>
 
         <main class="dashboard-area">

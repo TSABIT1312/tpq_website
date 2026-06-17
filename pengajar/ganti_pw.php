@@ -242,7 +242,7 @@ $koneksi->close();
 
     <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <img src="../img/logo.jpg" alt="Logo">
+            <img src="../img/logo1.png" alt="Logo">
             <i class="fas fa-arrow-left close-btn" id="close-btn"></i>
         </div>
         <ul class="sidebar-nav">

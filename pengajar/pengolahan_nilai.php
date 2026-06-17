@@ -1,14 +1,14 @@
 <?php
 session_start();
-require '../koneksi.php'; // Path sudah benar (naik 1 level)
+require '../koneksi.php';
 
-// --- 1. KEAMANAN: Cek apakah sudah login dan rolenya pengajar ---
+// --- 1. KEAMANAN ---
 if (!isset($_SESSION['role']) || $_SESSION['role'] != 'pengajar') {
     header("Location: ../login.php");
     exit();
 }
 
-// --- 2. AMBIL ID & PROFIL PENGGUNA (TERMASUK FOTO) ---
+// --- 2. AMBIL DATA PROFIL ---
 $user_id_login = $_SESSION['user_id'];
 $id_pengajar_db = null;
 $nama_pengajar = "Pengajar";
@@ -19,68 +19,68 @@ $stmt_profil->bind_param("i", $user_id_login);
 $stmt_profil->execute();
 $result_profil = $stmt_profil->get_result();
 
-if ($result_profil->num_rows > 0) {
-    $data_profil = $result_profil->fetch_assoc();
-    $id_pengajar_db = $data_profil['id'];
-    $nama_pengajar = $data_profil['nama_lengkap'];
-    $file_foto_pengajar = $data_profil['foto'];
+if ($row = $result_profil->fetch_assoc()) {
+    $id_pengajar_db = $row['id'];
+    $nama_pengajar = $row['nama_lengkap'];
+    $file_foto_pengajar = $row['foto'];
     $_SESSION['nama_lengkap'] = $nama_pengajar;
 }
 $stmt_profil->close();
 
-if ($id_pengajar_db === null) {
-    die("Error: Data pengajar tidak ditemukan.");
-}
+if (!$id_pengajar_db) die("Error: Data pengajar tidak ditemukan.");
 
-// --- 3. LOGIKA SIMPAN NILAI (POST REQUEST) ---
+// --- 3. LOGIKA SIMPAN NILAI (POST) ---
 $status_msg = '';
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $id_kelas = $_POST['id_kelas'];
-    $id_materi = $_POST['id_materi'];
-    $semester = $_POST['semester'];
+    $id_kelas = (int)$_POST['id_kelas'];
+    $id_materi = (int)$_POST['id_materi'];
+    $semester = (int)$_POST['semester'];
     $tahun_ajaran = $_POST['tahun_ajaran'];
     
-    // === [BARU] CEK STATUS KUNCI SEBELUM MENYIMPAN (KEAMANAN BACKEND) ===
-    $stmt_cek_kunci = $koneksi->prepare("SELECT status FROM status_kunci_nilai WHERE id_kelas = ? AND semester = ? AND tahun_ajaran = ?");
-    $stmt_cek_kunci->bind_param("iss", $id_kelas, $semester, $tahun_ajaran);
-    $stmt_cek_kunci->execute();
-    $res_cek_kunci = $stmt_cek_kunci->get_result()->fetch_assoc();
-    $stmt_cek_kunci->close();
-
-    if ($res_cek_kunci && $res_cek_kunci['status'] == 'terkunci') {
-        // Jika terkunci, tolak simpan dan redirect dengan pesan error
-        header("Location: pengolahan_nilai.php?id_kelas=$id_kelas&id_materi=$id_materi&semester=$semester&tahun_ajaran=$tahun_ajaran&status=terkunci");
-        exit();
+    // A. CEK VALIDASI JADWAL (Apakah guru ini benar mengajar mapel ini di kelas ini?)
+    $stmt_valid = $koneksi->prepare("SELECT id FROM jadwal_pelajaran WHERE id_pengajar = ? AND id_kelas = ? AND id_materi = ?");
+    $stmt_valid->bind_param("iii", $id_pengajar_db, $id_kelas, $id_materi);
+    $stmt_valid->execute();
+    if ($stmt_valid->get_result()->num_rows == 0) {
+        // Guru mencoba input nilai di mapel/kelas yang bukan haknya
+        die("ERROR: Anda tidak memiliki jadwal mengajar untuk mata pelajaran ini di kelas ini.");
     }
-    // ====================================================================
+    $stmt_valid->close();
 
-    // Data Nilai
+    // B. CEK STATUS KUNCI (Apakah nilai sudah dikunci admin?)
+    $stmt_cek = $koneksi->prepare("SELECT status FROM status_kunci_nilai WHERE id_kelas = ? AND semester = ? AND tahun_ajaran = ?");
+    $stmt_cek->bind_param("iss", $id_kelas, $semester, $tahun_ajaran);
+    $stmt_cek->execute();
+    $res_cek = $stmt_cek->get_result()->fetch_assoc();
+    $stmt_cek->close();
+
+    if ($res_cek && $res_cek['status'] == 'terkunci') {
+        header("Location: pengolahan_nilai.php?id_kelas=$id_kelas&id_materi=$id_materi&semester=$semester&tahun_ajaran=$tahun_ajaran&status=terkunci");
+        exit(); 
+    }
+
+    // C. PROSES SIMPAN
     $santri_ids = $_POST['santri_id'];
     $id_nilais = $_POST['id_nilai'];
     $nilais = $_POST['nilai'];
-    $catatans = $_POST['catatan'];
+    // $catatans sudah dihapus
 
     $koneksi->begin_transaction();
     try {
-        $stmt_update = $koneksi->prepare("UPDATE nilai_raport SET nilai = ?, catatan = ? WHERE id = ?");
-        $stmt_insert = $koneksi->prepare("INSERT INTO nilai_raport 
-            (id_santri, id_materi, id_pengajar, nilai, catatan, semester, tahun_ajaran) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)");
+        // UPDATE (Menghapus 'catatan')
+        $stmt_up = $koneksi->prepare("UPDATE nilai_raport SET nilai=?, id_pengajar=? WHERE id=?");
+        
+        // INSERT (Menghapus 'catatan')
+        $stmt_in = $koneksi->prepare("INSERT INTO nilai_raport (id_santri, id_materi, id_pengajar, nilai, semester, tahun_ajaran) VALUES (?, ?, ?, ?, ?, ?)");
 
         for ($i = 0; $i < count($santri_ids); $i++) {
-            $id_nilai = $id_nilais[$i];
-            $id_santri = $santri_ids[$i];
-            $nilai = $nilais[$i];
-            $catatan = $catatans[$i];
-
-            if (!empty($id_nilai)) {
-                // Update jika ID nilai ada
-                 $stmt_update->bind_param("ssi", $nilai, $catatan, $id_nilai);
-                 $stmt_update->execute();
-            } elseif ($nilai !== '') { 
-                // Insert hanya jika nilai tidak kosong
-                $stmt_insert->bind_param("iiissss", $id_santri, $id_materi, $id_pengajar_db, $nilai, $catatan, $semester, $tahun_ajaran);
-                $stmt_insert->execute();
+            // Catatan dihilangkan dari bind_param
+            if (!empty($id_nilais[$i])) {
+                $stmt_up->bind_param("sii", $nilais[$i], $id_pengajar_db, $id_nilais[$i]);
+                $stmt_up->execute();
+            } elseif ($nilais[$i] !== '') { 
+                $stmt_in->bind_param("iiisss", $santri_ids[$i], $id_materi, $id_pengajar_db, $nilais[$i], $semester, $tahun_ajaran);
+                $stmt_in->execute();
             }
         }
         $koneksi->commit();
@@ -90,324 +90,143 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $status_msg = "gagal";
     }
     
-    $stmt_update->close();
-    $stmt_insert->close();
-    
     header("Location: pengolahan_nilai.php?id_kelas=$id_kelas&id_materi=$id_materi&semester=$semester&tahun_ajaran=$tahun_ajaran&status=$status_msg");
     exit();
 }
 
-// --- 4. AMBIL DATA UNTUK FILTER DROPDOWN (GET REQUEST) ---
-$selected_kelas_id = $_GET['id_kelas'] ?? null;
-$selected_materi_id = $_GET['id_materi'] ?? null;
-$selected_semester = $_GET['semester'] ?? null;
-$selected_tahun = $_GET['tahun_ajaran'] ?? null;
+// --- 4. AMBIL DATA UNTUK TAMPILAN (GET) ---
+$selected_kelas = $_GET['id_kelas'] ?? null;
+$selected_materi = $_GET['id_materi'] ?? null;
+$selected_smt = $_GET['semester'] ?? null;
+$selected_thn = $_GET['tahun_ajaran'] ?? null;
 
-// === [BARU] CEK STATUS KUNCI UNTUK TAMPILAN (FRONTEND) ===
-$is_locked = false; // Default tidak terkunci
-if ($selected_kelas_id && $selected_semester && $selected_tahun) {
-    $stmt_lock = $koneksi->prepare("SELECT status FROM status_kunci_nilai WHERE id_kelas = ? AND semester = ? AND tahun_ajaran = ?");
-    $stmt_lock->bind_param("iss", $selected_kelas_id, $selected_semester, $selected_tahun);
-    $stmt_lock->execute();
-    $res_lock = $stmt_lock->get_result();
-    if ($row_lock = $res_lock->fetch_assoc()) {
-        if ($row_lock['status'] == 'terkunci') {
-            $is_locked = true;
-        }
-    }
-    $stmt_lock->close();
+// CEK STATUS KUNCI (Untuk Tampilan)
+$is_locked = false;
+if ($selected_kelas && $selected_smt && $selected_thn) {
+    $stmt_l = $koneksi->prepare("SELECT status FROM status_kunci_nilai WHERE id_kelas=? AND semester=? AND tahun_ajaran=?");
+    $stmt_l->bind_param("iss", $selected_kelas, $selected_smt, $selected_thn);
+    $stmt_l->execute();
+    $res_l = $stmt_l->get_result()->fetch_assoc();
+    if ($res_l && $res_l['status'] == 'terkunci') $is_locked = true;
+    $stmt_l->close();
 }
-// ==========================================================
 
-// List Kelas
+// --- QUERY KELAS (Hanya Kelas yang DIAJAR Guru ini) ---
 $list_kelas = [];
-$sql_kelas = "SELECT k.id, k.nama_kelas, k.tahun_ajaran 
+$sql_kelas = "SELECT DISTINCT k.id, k.nama_kelas, k.tahun_ajaran 
               FROM kelas k 
-              WHERE k.id_pengajar = ? 
+              JOIN jadwal_pelajaran jp ON k.id = jp.id_kelas
+              WHERE jp.id_pengajar = ?
               ORDER BY k.tahun_ajaran DESC, k.nama_kelas ASC";
-$stmt_kelas = $koneksi->prepare($sql_kelas);
-$stmt_kelas->bind_param("i", $id_pengajar_db);
-$stmt_kelas->execute();
-$result_kelas = $stmt_kelas->get_result();
-while($row_kelas = $result_kelas->fetch_assoc()) {
-    $list_kelas[] = $row_kelas;
-}
-$stmt_kelas->close();
+$stmt_k = $koneksi->prepare($sql_kelas);
+$stmt_k->bind_param("i", $id_pengajar_db);
+$stmt_k->execute();
+$res_k = $stmt_k->get_result();
+while($row = $res_k->fetch_assoc()) $list_kelas[] = $row;
+$stmt_k->close();
 
-// List Materi
+// --- QUERY MATERI (Hanya Materi yang DIAJAR Guru ini di Kelas Terpilih) ---
 $list_materi = [];
-$result_materi = $koneksi->query("SELECT id, nama_materi FROM materi ORDER BY nama_materi ASC");
-while($row_materi = $result_materi->fetch_assoc()) {
-    $list_materi[] = $row_materi;
+if ($selected_kelas) {
+    $sql_materi = "SELECT m.id, m.nama_materi 
+                   FROM materi m 
+                   JOIN jadwal_pelajaran jp ON m.id = jp.id_materi
+                   WHERE jp.id_pengajar = ? AND jp.id_kelas = ?
+                   ORDER BY m.nama_materi ASC";
+    $stmt_m = $koneksi->prepare($sql_materi);
+    $stmt_m->bind_param("ii", $id_pengajar_db, $selected_kelas);
+    $stmt_m->execute();
+    $res_m = $stmt_m->get_result();
+    while($row = $res_m->fetch_assoc()) $list_materi[] = $row;
+    $stmt_m->close();
 }
 
-// --- 5. AMBIL DATA SISWA & NILAI ---
+// --- AMBIL DATA NILAI SISWA ---
 $data_siswa_nilai = [];
-if ($selected_kelas_id && $selected_materi_id && $selected_semester && $selected_tahun) {
-    $sql_nilai = "SELECT 
-                    ds.id, ds.nis, ds.nama_lengkap, 
-                    nr.id AS id_nilai, nr.nilai, nr.catatan
-                  FROM data_santri ds
-                  LEFT JOIN nilai_raport nr ON ds.id = nr.id_santri 
-                                             AND nr.id_materi = ? 
-                                             AND nr.semester = ? 
-                                             AND nr.tahun_ajaran = ?
-                  WHERE ds.id_kelas = ?
-                  ORDER BY ds.nama_lengkap ASC";
-    
-    $stmt_nilai = $koneksi->prepare($sql_nilai);
-    $stmt_nilai->bind_param("issi", $selected_materi_id, $selected_semester, $selected_tahun, $selected_kelas_id);
-    $stmt_nilai->execute();
-    $result_nilai = $stmt_nilai->get_result();
-    while($row_nilai = $result_nilai->fetch_assoc()) {
-        $data_siswa_nilai[] = $row_nilai;
-    }
-    $stmt_nilai->close();
+if ($selected_kelas && $selected_materi && $selected_smt && $selected_thn) {
+    // Menghapus nr.catatan dari query
+    $sql_n = "SELECT ds.id, ds.nis, ds.nama_lengkap, nr.id AS id_nilai, nr.nilai
+              FROM data_santri ds
+              LEFT JOIN nilai_raport nr ON ds.id = nr.id_santri AND nr.id_materi = ? AND nr.semester = ? AND nr.tahun_ajaran = ?
+              WHERE ds.id_kelas = ?
+              ORDER BY ds.nama_lengkap ASC";
+    $stmt_n = $koneksi->prepare($sql_n);
+    $stmt_n->bind_param("issi", $selected_materi, $selected_smt, $selected_thn, $selected_kelas);
+    $stmt_n->execute();
+    $res_n = $stmt_n->get_result();
+    while($row = $res_n->fetch_assoc()) $data_siswa_nilai[] = $row;
+    $stmt_n->close();
 }
-$koneksi->close();
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pengolahan Nilai - <?php echo htmlspecialchars($nama_pengajar); ?></title>
-    
+    <title>Input Nilai - <?php echo htmlspecialchars($nama_pengajar); ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
-        /* === CSS TEMPLATE GABUNGAN (NON-RESPONSIVE / MOBILE STYLE) === */
-        :root {
-            --warna-hijau: #00a86b;
-            --warna-hijau-muda: #e6f7f0;
-            --warna-latar: #f4f7f6;
-            --warna-teks: #333333;
-            --warna-teks-abu: #555;
-            --lebar-sidebar: 280px;
-        }
-        body, html { margin: 0; padding: 0; font-family: 'Poppins', sans-serif; background-color: var(--warna-latar); box-sizing: border-box; }
-        *, *:before, *:after { box-sizing: inherit; }
+        /* (CSS Template Final - Sama dengan file lain) */
+        :root { --warna-hijau: #00a86b; --warna-hijau-muda: #e6f7f0; --warna-latar: #f4f7f6; --warna-teks: #333; --lebar-sidebar: 280px; }
+        body, html { margin: 0; padding: 0; font-family: 'Poppins', sans-serif; background: var(--warna-latar); }
+        .main-content { padding: 20px; margin-left: 0; }
+        .dashboard-area { max-width: 1200px; margin: 0 auto; }
         
-        /* --- Sidebar & Overlay --- */
-        .sidebar { position: fixed; top: 0; left: 0; height: 100%; width: var(--lebar-sidebar); background-color: var(--warna-hijau); color: white; z-index: 1000; transform: translateX(-100%); transition: transform 0.3s ease-out; display: flex; flex-direction: column; box-shadow: 4px 0 15px rgba(0,0,0,0.1); }
+        /* Sidebar & Header */
+        .sidebar { position: fixed; top: 0; left: 0; height: 100%; width: var(--lebar-sidebar); background: var(--warna-hijau); color: white; z-index: 1000; transform: translateX(-100%); transition: 0.3s; display: flex; flex-direction: column; }
         .sidebar.active { transform: translateX(0); }
-        .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 25px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+        .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 25px; border-bottom: 1px solid rgba(255,255,255,0.1); }
         .sidebar-header img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
         .sidebar-header .close-btn { font-size: 1.5rem; cursor: pointer; }
-        .sidebar-nav { list-style: none; padding: 20px 0; margin: 0; flex-grow: 1; overflow-y: auto; }
-        .sidebar-nav li a { display: flex; align-items: center; padding: 15px 25px; color: white; text-decoration: none; font-size: 1rem; font-weight: 500; transition: background-color 0.2s; }
-        .sidebar-nav li a:hover { background-color: rgba(255, 255, 255, 0.1); }
-        .sidebar-nav li.active a { background-color: var(--warna-latar); color: var(--warna-hijau); border-left: 5px solid white; padding-left: 20px; }
+        .sidebar-nav { list-style: none; padding: 20px 0; margin: 0; flex-grow: 1; }
+        .sidebar-nav li a { display: flex; align-items: center; padding: 15px 25px; color: white; text-decoration: none; font-size: 1rem; font-weight: 500; transition: 0.2s; }
+        .sidebar-nav li a:hover { background: rgba(255,255,255,0.1); }
+        .sidebar-nav li.active a { background: var(--warna-latar); color: var(--warna-hijau); border-left: 5px solid white; padding-left: 20px; }
         .sidebar-nav li.active i { color: var(--warna-hijau); }
-        .sidebar-nav li a i { width: 30px; font-size: 1.2rem; margin-right: 15px; }
-        .sidebar-nav li.logout { margin-top: auto; border-top: 1px solid rgba(255, 255, 255, 0.1); }
-        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 999; opacity: 0; visibility: hidden; transition: opacity 0.3s ease-out, visibility 0s 0.3s linear; }
-        .overlay.active { opacity: 1; visibility: visible; transition: opacity 0.3s ease-out; }
+        .sidebar-nav li a i { width: 30px; margin-right: 15px; }
+        .sidebar-nav li.logout { margin-top: auto; border-top: 1px solid rgba(255,255,255,0.1); }
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 999; opacity: 0; visibility: hidden; transition: 0.3s; }
+        .overlay.active { opacity: 1; visibility: visible; }
         
-        /* --- Header --- */
-        .main-content { width: 100%; min-height: 100vh; }
-        .header { display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; background-color: var(--warna-hijau); color: white; }
+        .header { display: flex; justify-content: space-between; padding: 15px 20px; background: var(--warna-hijau); color: white; position: sticky; top: 0; z-index: 100; }
         .header-left { display: flex; align-items: center; }
         .hamburger-btn { font-size: 1.5rem; background: none; border: none; color: white; cursor: pointer; margin-right: 15px; }
-        .header-logo img { width: 35px; height: 35px; border-radius: 50%; object-fit: cover; margin-right: 10px; }
-        .header-title { font-size: 0.9rem; font-weight: 500; line-height: 1.3; }
-        .header-right .user-profile { display: flex; align-items: center; text-align: right; text-decoration: none; color: white; }
-        .user-profile .user-info { display: flex; flex-direction: column; }
-        .user-profile span { font-size: 0.8rem; font-weight: 500; }
-        .user-profile .icon-wrapper { background-color: white; color: var(--warna-hijau); border-radius: 50%; width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; margin-left: 10px; font-size: 1.1rem; overflow: hidden; }
+        .header-logo img { width: 35px; border-radius: 50%; margin-right: 10px; }
+        .header-right .user-profile { display: flex; align-items: center; color: white; text-decoration: none; }
+        .user-profile .icon-wrapper { background: white; color: var(--warna-hijau); border-radius: 50%; width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; margin-left: 10px; overflow: hidden; }
         .icon-wrapper img { width: 100%; height: 100%; object-fit: cover; }
 
-        /* --- Area Konten --- */
-        .dashboard-area { padding: 25px 20px; }
-        .dashboard-area h1 { color: var(--warna-teks); font-size: 1.8rem; margin-top: 0; margin-bottom: 20px; }
+        .card { background: white; padding: 20px; border-radius: 15px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .filter-form { display: grid; grid-template-columns: 1fr; gap: 15px; }
+        @media(min-width: 768px) { .filter-form { grid-template-columns: 1fr 1fr 1fr 1fr auto; align-items: end; } }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-weight: 600; font-size: 0.9rem; margin-bottom: 5px; }
+        select, input { padding: 10px; border: 1px solid #ddd; border-radius: 8px; }
+        .btn-tampil { background: var(--warna-hijau); color: white; padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
         
-        /* --- CSS Halaman Ini --- */
-        .card {
-            background-color: white;
-            padding: 20px;
-            border-radius: 15px;
-            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.07);
-            margin-bottom: 20px;
-        }
+        .data-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .data-table th, .data-table td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+        .data-table th { background: #f9f9f9; }
+        .input-nilai { width: 60px; text-align: center; padding: 5px; border: 1px solid #ccc; border-radius: 5px; }
+        /* CSS untuk input-catatan dihapus */
         
-        /* Form Filter */
-        .filter-form {
-            display: grid;
-            grid-template-columns: 1fr; 
-            gap: 15px;
-        }
-        @media (min-width: 576px) {
-            .filter-form {
-                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-                align-items: flex-end;
-            }
-        }
-        .filter-form .form-group {
-            display: flex;
-            flex-direction: column;
-        }
-        .filter-form label {
-            font-weight: 600;
-            color: var(--warna-teks-abu);
-            font-size: 0.9rem;
-            margin-bottom: 8px;
-        }
-        .filter-form select, .filter-form button {
-            padding: 12px 15px;
-            font-family: 'Poppins', sans-serif;
-            font-size: 0.9rem;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            background-color: white;
-        }
-        .filter-form button {
-            background-color: var(--warna-hijau);
-            color: white;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background-color 0.3s;
-        }
-        .filter-form button:hover {
-            background-color: #008a5a;
-        }
-        .filter-form button:disabled {
-            background-color: #aaa;
-            cursor: not-allowed;
-        }
+        .alert-locked { background: #fff3cd; color: #856404; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: bold; display: flex; align-items: center; gap: 10px; border: 1px solid #ffeeba; }
+        input:disabled { background: #e9ecef; color: #6c757d; cursor: not-allowed; }
         
-        /* Tabel Nilai */
-        .card-table {
-            overflow: hidden;
-            padding: 0;
-        }
-        .card-body {
-            overflow-x: auto; /* Penting agar bisa di-scroll di HP */
-        }
-        .data-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 0.9rem;
-        }
-        .data-table th, .data-table td {
-            padding: 12px 10px;
-            text-align: left;
-            border-bottom: 1px solid #f0f0f0;
-            white-space: nowrap; /* Agar tidak turun baris */
-        }
-        .data-table th {
-            background-color: var(--warna-hijau-muda);
-            color: var(--warna-hijau);
-            font-weight: 600;
-        }
-        .data-table td {
-            color: var(--warna-teks-abu);
-        }
-        .data-table tbody tr:last-child td {
-            border-bottom: none;
-        }
-        .data-table tbody tr:hover {
-            background-color: #f9f9f9;
-        }
-        .data-table .no-data {
-            text-align: center;
-            padding: 20px;
-            font-style: italic;
-        }
-        
-        /* Input Form di dalam Tabel */
-        .input-nilai {
-            width: 70px;
-            padding: 8px;
-            border: 1px solid #ccc;
-            border-radius: 6px;
-            font-family: 'Poppins', sans-serif;
-            font-size: 0.9rem;
-            text-align: center;
-        }
-        .input-nilai.input-error {
-            border-color: #dc3545;
-            background-color: #f8d7da;
-        }
-        .input-catatan {
-            width: 100%;
-            min-width: 150px;
-            padding: 8px;
-            border: 1px solid #ccc;
-            border-radius: 6px;
-            font-family: 'Poppins', sans-serif;
-            font-size: 0.9rem;
-        }
-        
-        /* Style Input Disabled (Terkunci) */
-        input:disabled {
-            background-color: #f0f0f0;
-            color: #888;
-            cursor: not-allowed;
-        }
-        
-        .form-footer {
-            padding: 20px;
-            text-align: right;
-            border-top: 1px solid #f0f0f0;
-        }
-        .btn-simpan {
-            background-color: #0d6efd;
-            color: white;
-            font-weight: 600;
-            font-size: 1rem;
-            padding: 12px 25px;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: background-color 0.3s;
-        }
-        .btn-simpan:hover {
-            background-color: #0b5ed7;
-        }
-        
-        /* Peringatan Terkunci */
-        .alert-locked {
-            background-color: #fff3cd;
-            color: #856404;
-            border: 1px solid #ffeeba;
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-weight: 500;
-        }
-        
-        /* CSS Responsif Header di HP Kecil */
-        @media (max-width: 480px) {
-            .header {
-                padding: 12px 15px;
-            }
-            .header-logo img {
-                width: 30px;
-                height: 30px;
-            }
-            .header-title {
-                font-size: 0.8rem;
-            }
-            .user-profile .user-info {
-                display: none; 
-            }
-            .user-profile .icon-wrapper {
-                margin-left: 0;
-            }
-        }
+        .btn-simpan { background: #0d6efd; color: white; padding: 12px 30px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; float: right; margin-top: 10px; }
+        .btn-simpan:hover { background: #0b5ed7; }
+
+        @media (max-width: 480px) { .user-info { display: none; } }
     </style>
 </head>
 <body>
 
     <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <img src="../img/logo.jpg" alt="Logo">
+            <img src="../img/logo1.png" alt="Logo">
             <i class="fas fa-arrow-left close-btn" id="close-btn"></i>
         </div>
         <ul class="sidebar-nav">
@@ -423,29 +242,20 @@ $koneksi->close();
     <div class="overlay" id="overlay"></div>
 
     <div class="main-content">
-
         <header class="header">
             <div class="header-left">
-                <button class="hamburger-btn" id="hamburger-btn">
-                    <i class="fas fa-bars"></i>
-                </button>
-                <div class="header-logo">
-                    <img src="../img/logo.jpg" alt="Logo">
-                </div>
-                <div class="header-title">
-                    Sistem Raport<br>Taman Pendidikan Al-Qur'an
-                </div>
+                <button class="hamburger-btn" id="hamburger-btn"><i class="fas fa-bars"></i></button>
+                <div class="header-logo"><img src="../img/logo1.png" alt="Logo"></div>
+                <div class="header-title">Sistem Raport TPQ</div>
             </div>
             <div class="header-right">
                 <a href="biodata_pengajar.php" class="user-profile">
-                    <div class="user-info">
-                        <span><?php echo htmlspecialchars($nama_pengajar); ?></span>
-                    </div>
+                    <div class="user-info"><span><?php echo htmlspecialchars($nama_pengajar); ?></span></div>
                     <div class="icon-wrapper">
                         <?php if (!empty($file_foto_pengajar)): ?>
-                            <img src="../uploads/<?php echo htmlspecialchars($file_foto_pengajar); ?>" alt="Foto Profil">
+                            <img src="../uploads/<?php echo htmlspecialchars($file_foto_pengajar); ?>" alt="Foto">
                         <?php else: ?>
-                            <i class="fas fa-user"></i>
+                            <i class="fas fa-user-tie"></i>
                         <?php endif; ?>
                     </div>
                 </a>
@@ -453,96 +263,95 @@ $koneksi->close();
         </header>
 
         <main class="dashboard-area">
-            <h1>Pengolahan Nilai Santri</h1>
-            
+            <h1>Input Nilai Santri</h1>
+
             <?php if ($is_locked): ?>
                 <div class="alert-locked">
                     <i class="fas fa-lock"></i> 
-                    <div>
-                        PERHATIAN: Pengisian nilai untuk kelas dan semester ini telah <strong>DIKUNCI</strong> oleh Admin. Anda hanya dapat melihat data.
-                    </div>
+                    Nilai untuk kelas dan semester ini sudah DIKUNCI oleh Admin. Anda tidak dapat mengubah data.
                 </div>
             <?php endif; ?>
 
             <div class="card">
-                <form action="pengolahan_nilai.php" method="GET" class="filter-form" id="filter-form">
+                <form action="" method="GET" class="filter-form" id="form-filter">
                     <div class="form-group">
-                        <label for="id_kelas">Pilih Kelas</label>
-                        <select name="id_kelas" id="id_kelas" required>
+                        <label>Kelas</label>
+                        <select name="id_kelas" id="id_kelas" required onchange="this.form.submit()">
                             <option value="">-- Pilih Kelas --</option>
-                            <?php foreach ($list_kelas as $kelas): ?>
-                                <option value="<?php echo $kelas['id']; ?>" <?php if ($kelas['id'] == $selected_kelas_id) echo 'selected'; ?>>
-                                    <?php echo htmlspecialchars($kelas['nama_kelas'] . ' (' . $kelas['tahun_ajaran'] . ')'); ?>
+                            <?php foreach ($list_kelas as $k): ?>
+                                <option value="<?php echo $k['id']; ?>" <?php if ($k['id'] == $selected_kelas) echo 'selected'; ?>>
+                                    <?php echo $k['nama_kelas'] . " (" . $k['tahun_ajaran'] . ")"; ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    
                     <div class="form-group">
-                        <label for="id_materi">Pilih Materi</label>
-                        <select name="id_materi" id="id_materi" required>
-                            <option value="">-- Pilih Materi --</option>
-                            <?php foreach ($list_materi as $materi): ?>
-                                <option value="<?php echo $materi['id']; ?>" <?php if ($materi['id'] == $selected_materi_id) echo 'selected'; ?>>
-                                    <?php echo htmlspecialchars($materi['nama_materi']); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="semester">Semester</label>
-                        <select name="semester" id="semester" required>
-                            <option value="">-- Pilih --</option>
-                            <option value="1" <?php if ('1' == $selected_semester) echo 'selected'; ?>>1 (Ganjil)</option>
-                            <option value="2" <?php if ('2' == $selected_semester) echo 'selected'; ?>>2 (Genap)</option>
+                        <label>Mata Pelajaran</label>
+                        <select name="id_materi" required>
+                            <option value="">-- Pilih Mapel --</option>
+                            <?php if (empty($list_materi)): ?>
+                                <option disabled>Pilih kelas dulu atau Anda belum ditugaskan di kelas ini</option>
+                            <?php else: ?>
+                                <?php foreach ($list_materi as $m): ?>
+                                    <option value="<?php echo $m['id']; ?>" <?php if ($m['id'] == $selected_materi) echo 'selected'; ?>>
+                                        <?php echo $m['nama_materi']; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
                         </select>
                     </div>
                     
-                    <input type="hidden" name="tahun_ajaran" id="tahun_ajaran" value="<?php echo htmlspecialchars($selected_tahun); ?>">
+                    <div class="form-group">
+                        <label>Semester</label>
+                        <select name="semester" required>
+                            <option value="1" <?php if($selected_smt=='1') echo 'selected'; ?>>Ganjil</option>
+                            <option value="2" <?php if($selected_smt=='2') echo 'selected'; ?>>Genap</option>
+                        </select>
+                    </div>
                     
-                    <button type="submit" id="btn-tampilkan"><i class="fas fa-search"></i> Tampilkan Data</button>
+                    <div class="form-group">
+                        <label>Tahun Ajaran</label>
+                        <input type="text" name="tahun_ajaran" id="tahun_ajaran" readonly>
+                    </div>
+                    
+                    <div class="form-group">
+                        <button type="submit" class="btn-tampil"><i class="fas fa-search"></i> Tampilkan</button>
+                    </div>
                 </form>
             </div>
 
             <?php if (!empty($data_siswa_nilai)): ?>
-            <div class="card card-table">
-                <form action="pengolahan_nilai.php" method="POST" id="form-nilai">
-                    <input type="hidden" name="id_kelas" value="<?php echo htmlspecialchars($selected_kelas_id); ?>">
-                    <input type="hidden" name="id_materi" value="<?php echo htmlspecialchars($selected_materi_id); ?>">
-                    <input type="hidden" name="semester" value="<?php echo htmlspecialchars($selected_semester); ?>">
-                    <input type="hidden" name="tahun_ajaran" value="<?php echo htmlspecialchars($selected_tahun); ?>">
-                
-                    <div class="card-body">
+            <div class="card">
+                <form action="" method="POST" id="form-nilai">
+                    <input type="hidden" name="id_kelas" value="<?php echo $selected_kelas; ?>">
+                    <input type="hidden" name="id_materi" value="<?php echo $selected_materi; ?>">
+                    <input type="hidden" name="semester" value="<?php echo $selected_smt; ?>">
+                    <input type="hidden" name="tahun_ajaran" value="<?php echo $selected_thn; ?>">
+                    
+                    <div style="overflow-x: auto;">
                         <table class="data-table">
                             <thead>
                                 <tr>
-                                    <th>No.</th>
-                                    <th>NIS</th>
+                                    <th>No</th>
                                     <th>Nama Santri</th>
-                                    <th>Nilai</th>
-                                    <th>Catatan</th>
+                                    <th>Nilai (0-100)</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php $no = 1; foreach ($data_siswa_nilai as $siswa): ?>
+                                <?php $no=1; foreach($data_siswa_nilai as $s): ?>
                                 <tr>
-                                    <td><?php echo $no++; ?>.</td>
-                                    <td><?php echo htmlspecialchars($siswa['nis']); ?></td>
-                                    <td><?php echo htmlspecialchars($siswa['nama_lengkap']); ?></td>
+                                    <td><?php echo $no++; ?></td>
+                                    <td><?php echo htmlspecialchars($s['nama_lengkap']); ?></td>
                                     <td>
-                                        <input type="number" name="nilai[]" class="input-nilai nilai-input" 
-                                               value="<?php echo htmlspecialchars($siswa['nilai'] ?? ''); ?>" 
-                                               min="0" max="100"
-                                               <?php echo $is_locked ? 'disabled' : ''; ?>
-                                        >
+                                        <input type="number" name="nilai[]" class="input-nilai" min="0" max="100" 
+                                               value="<?php echo htmlspecialchars($s['nilai']); ?>"
+                                               <?php echo $is_locked ? 'disabled' : ''; ?>>
                                     </td>
                                     <td>
-                                        <input type="text" name="catatan[]" class="input-catatan" 
-                                               value="<?php echo htmlspecialchars($siswa['catatan'] ?? ''); ?>"
-                                               <?php echo $is_locked ? 'disabled' : ''; ?>
-                                        >
+                                        <input type="hidden" name="santri_id[]" value="<?php echo $s['id']; ?>">
+                                        <input type="hidden" name="id_nilai[]" value="<?php echo $s['id_nilai']; ?>">
                                     </td>
-                                    <input type="hidden" name="santri_id[]" value="<?php echo $siswa['id']; ?>">
-                                    <input type="hidden" name="id_nilai[]" value="<?php echo $siswa['id_nilai'] ?? ''; ?>">
                                 </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -550,28 +359,19 @@ $koneksi->close();
                     </div>
                     
                     <?php if (!$is_locked): ?>
-                        <div class="form-footer">
-                            <button type="submit" class="btn-simpan"><i class="fas fa-save"></i> Simpan Perubahan</button>
+                        <div style="text-align: right; margin-top: 20px;">
+                            <button type="submit" class="btn-simpan"><i class="fas fa-save"></i> Simpan Nilai</button>
                         </div>
                     <?php endif; ?>
-
                 </form>
             </div>
-            <?php elseif ($selected_kelas_id): ?>
-                <div class="card no-data">
-                    Tidak ada data santri di kelas ini.
-                </div>
-            <?php else: ?>
-                <div class="card no-data">
-                    Silakan pilih filter di atas untuk menampilkan data nilai santri.
-                </div>
             <?php endif; ?>
 
         </main>
     </div>
 
     <script>
-        // 1. Script Sidebar
+        // Sidebar Toggle
         const hamburgerBtn = document.getElementById('hamburger-btn');
         const closeBtn = document.getElementById('close-btn');
         const sidebar = document.getElementById('sidebar');
@@ -582,125 +382,64 @@ $koneksi->close();
         closeBtn.addEventListener('click', closeSidebar);
         overlay.addEventListener('click', closeSidebar);
         
-        // 2. Script auto-fill tahun ajaran
-        document.getElementById('id_kelas').addEventListener('change', function() {
-            var selectedOption = this.options[this.selectedIndex];
-            var optionText = selectedOption.text;
-            var match = optionText.match(/\(([^)]+)\)/);
-            if (match) {
-                document.getElementById('tahun_ajaran').value = match[1];
+        // Auto-fill Tahun Ajaran
+        const selectKelas = document.getElementById('id_kelas');
+        const inputTahun = document.getElementById('tahun_ajaran');
+        
+        function updateTahun() {
+            if (selectKelas.selectedIndex > 0) {
+                const text = selectKelas.options[selectKelas.selectedIndex].text;
+                // Mengambil tahun ajaran dari format "Nama Kelas (Tahun Ajaran)"
+                const match = text.match(/\(([^)]+)\)/);
+                if (match) inputTahun.value = match[1];
             } else {
-                document.getElementById('tahun_ajaran').value = '';
+                inputTahun.value = ''; // Kosongkan jika tidak ada kelas terpilih
             }
-        });
-        if (document.getElementById('id_kelas').value) {
-            document.getElementById('id_kelas').dispatchEvent(new Event('change'));
+        }
+        selectKelas.addEventListener('change', updateTahun);
+        // Panggil saat halaman dimuat jika sudah ada kelas yang terpilih (dari GET)
+        updateTahun(); 
+
+        // Pop-up Status
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('status') === 'sukses') {
+            Swal.fire('Berhasil', 'Nilai tersimpan', 'success');
+        } else if (urlParams.get('status') === 'terkunci') {
+            Swal.fire('Terkunci', 'Data tidak bisa diubah karena dikunci admin', 'warning');
+        } else if (urlParams.get('status') === 'gagal') {
+            Swal.fire('Gagal', 'Terjadi kesalahan saat menyimpan data', 'error');
         }
 
-        // 3. JS Pop-up Sukses/Gagal/Terkunci
-        document.addEventListener('DOMContentLoaded', function() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const status = urlParams.get('status');
-
-            if (status === 'sukses') {
-                Swal.fire({
-                    title: 'Berhasil!',
-                    text: 'Data nilai telah berhasil disimpan.',
-                    icon: 'success',
-                    confirmButtonColor: '#00a86b'
-                });
-            } else if (status === 'gagal') {
-                Swal.fire({
-                    title: 'Gagal!',
-                    text: 'Terjadi kesalahan. Data nilai tidak tersimpan.',
-                    icon: 'error',
-                    confirmButtonColor: '#dc3545'
-                });
-            } else if (status === 'terkunci') {
-                Swal.fire({
-                    title: 'Terkunci!',
-                    text: 'Maaf, data nilai untuk kelas ini sudah dikunci oleh Admin.',
-                    icon: 'warning',
-                    confirmButtonColor: '#ffc107'
-                });
-            }
-        });
-
-        // 4. Loading Tombol Tampilkan
-        const filterForm = document.getElementById('filter-form');
-        const btnTampilkan = document.getElementById('btn-tampilkan');
-        if(filterForm) {
-            filterForm.addEventListener('submit', function() {
-                if (document.getElementById('id_kelas').value && document.getElementById('id_materi').value && document.getElementById('semester').value) {
-                    btnTampilkan.disabled = true;
-                    btnTampilkan.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memuat...';
-                }
-            });
-        }
-        
-        // 5. Validasi & Loading Simpan
-        const formNilai = document.getElementById('form-nilai');
-        if(formNilai) {
-            formNilai.addEventListener('submit', function(e) {
-                e.preventDefault(); 
-                let isValid = true;
-                
-                document.querySelectorAll('.input-nilai').forEach(input => {
-                    input.classList.remove('input-error');
-                });
-                
-                const nilaiInputs = document.querySelectorAll('.input-nilai');
-                for (let input of nilaiInputs) {
-                    const nilai = input.value;
-                    if (nilai === '') continue; 
-                    const nilaiNum = parseFloat(nilai);
-                    if (isNaN(nilaiNum) || nilaiNum < 0 || nilaiNum > 100) {
-                        isValid = false;
-                        input.classList.add('input-error');
-                    }
-                }
-                
-                if (!isValid) {
-                    Swal.fire({
-                        title: 'Oops... Ada Kesalahan',
-                        text: 'Nilai harus berupa angka antara 0 dan 100. Silakan perbaiki data yang ditandai merah.',
-                        icon: 'error',
-                        confirmButtonColor: '#dc3545'
-                    });
-                } else {
-                    Swal.fire({
-                        title: 'Menyimpan...',
-                        text: 'Mohon tunggu sebentar.',
-                        icon: 'info',
-                        allowOutsideClick: false,
-                        didOpen: () => {
-                            Swal.showLoading();
-                        }
-                    });
-                    formNilai.submit(); 
-                }
-            });
-        }
-        
-        // 6. JS Logout
+        // Logout Confirmation
         const btnLogout = document.getElementById('btn-logout');
         if(btnLogout) {
             btnLogout.addEventListener('click', function(e) {
                 e.preventDefault(); 
-                Swal.fire({
-                    title: 'Apakah Anda yakin?',
-                    text: "Anda akan keluar dari sesi ini.",
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#00a86b',
-                    cancelButtonColor: '#d33',
-                    confirmButtonText: 'Ya, keluar!',
-                    cancelButtonText: 'Tidak'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        window.location.href = btnLogout.href; 
+                Swal.fire({ title: 'Yakin keluar?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#00a86b', confirmButtonText: 'Ya' })
+                .then((result) => { if (result.isConfirmed) window.location.href = btnLogout.href; });
+            });
+        }
+        
+        // Validasi Form
+        const formNilai = document.getElementById('form-nilai');
+        if(formNilai) {
+            formNilai.addEventListener('submit', function(e) {
+                e.preventDefault();
+                let valid = true;
+                document.querySelectorAll('.input-nilai').forEach(el => {
+                    const nilai = el.value;
+                    // Hanya validasi jika nilai diisi (tidak kosong)
+                    if(nilai !== '' && (nilai < 0 || nilai > 100 || isNaN(nilai))) {
+                        valid = false;
                     }
                 });
+                
+                if(!valid) {
+                    Swal.fire('Error', 'Nilai harus antara 0 - 100 dan berupa angka', 'error');
+                } else {
+                    Swal.fire({ title: 'Menyimpan...', didOpen: () => Swal.showLoading(), allowOutsideClick: false });
+                    this.submit();
+                }
             });
         }
     </script>
